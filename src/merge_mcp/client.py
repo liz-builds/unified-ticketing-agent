@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
@@ -40,7 +40,7 @@ def _ensure_merge_mcp_log_filter() -> None:
     logging.getLogger().addFilter(_MergeProgressNoiseFilter())
 
 
-def run_async(coro: Awaitable[T]) -> T:
+def run_async(coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
@@ -133,30 +133,20 @@ class MergeMCPClient:
             name = getattr(t, "name", "") or ""
             desc = getattr(t, "description", None) or ""
             schema = getattr(t, "inputSchema", None) or getattr(t, "input_schema", None)
-            if hasattr(schema, "model_dump"):
-                schema_dict = schema.model_dump(by_alias=True, exclude_none=True)
+            model_dump = getattr(schema, "model_dump", None)
+            if callable(model_dump):
+                dumped = model_dump(by_alias=True, exclude_none=True)
+                schema_dict = dict(dumped) if isinstance(dumped, dict) else {"type": "object", "properties": {}}
             elif isinstance(schema, dict):
-                schema_dict = schema
+                schema_dict = dict(schema)
             else:
                 schema_dict = {"type": "object", "properties": {}}
             out.append(ToolSpec(name=name, description=desc, input_schema=schema_dict))
         return out
 
-    def list_tools_sync(self) -> list[ToolSpec]:
-        async def op(session: Any) -> list[ToolSpec]:
-            return await self.list_tool_specs(session)
-
-        return self.run(op)
-
     async def execute_tool(self, session: Any, name: str, arguments: dict[str, Any]) -> str:
         result = await session.call_tool(name, arguments)
         return serialize_tool_result(result)
-
-    def call_tool_sync(self, name: str, arguments: dict[str, Any]) -> str:
-        async def op(session: Any) -> str:
-            return await self.execute_tool(session, name, arguments)
-
-        return self.run(op)
 
 
 def tool_specs_to_openai_functions(specs: list[ToolSpec]) -> list[dict[str, Any]]:
