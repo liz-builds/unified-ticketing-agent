@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 from merge_mcp.client import MergeMCPClient, ToolSpec, serialize_tool_result
 from merge_mcp.util import tool_suffix
@@ -387,17 +390,21 @@ async def _sync_github(
     repo: str,
 ) -> list[WorkItem]:
     owner, repo = owner.strip(), repo.strip()
-    if not owner or not repo:
-        return []
+    has_repo = bool(owner and repo)
     get_name = _pick_tool(specs, ("github",), ("get_issues",), require_connector_hint=True)
     search_name = _pick_tool(specs, ("github",), ("search_issues",), require_connector_hint=True)
-    tool = get_name or search_name
+    if has_repo:
+        tool = get_name or search_name
+    else:
+        if not search_name:
+            return []
+        tool = search_name
     if not tool:
         return []
     spec = _spec_by_name(specs, tool)
     props = _schema_props(spec)
     items: list[WorkItem] = []
-    if tool == get_name:
+    if tool == get_name and has_repo:
         page = 1
         supports_page = "page" in props
         while len(items) < cap:
@@ -427,7 +434,7 @@ async def _sync_github(
                 break
     else:
         page = 1
-        q = f"repo:{owner}/{repo} is:issue"
+        q = f"repo:{owner}/{repo} is:issue" if has_repo else "is:issue assignee:@me"
         while len(items) < cap:
             per_key = "per_page" if "per_page" in props else ("perPage" if "perPage" in props else None)
             per = min(100, cap - len(items))
@@ -519,7 +526,7 @@ def _resolved_jira_jql(cfg: SyncConfig) -> str | None:
     pk = (cfg.jira_project_key or "").strip().upper()
     if pk:
         return f"project = {pk} ORDER BY updated DESC"
-    return None
+    return "assignee = currentUser() ORDER BY updated DESC"
 
 
 async def _sync_jira(session: Any, specs: list[ToolSpec], cap: int, cfg: SyncConfig) -> list[WorkItem]:
@@ -576,10 +583,18 @@ async def collect_work_items(
     cfg: SyncConfig,
 ) -> list[WorkItem]:
     cap = max(1, min(cfg.max_per_source, 2000))
-    linear_items = await _sync_linear(session, specs, cap, cfg.linear_team_id)
-    github_items = await _sync_github(session, specs, cap, cfg.github_owner, cfg.github_repo)
-    trello_items = await _sync_trello(session, specs, cap, cfg.trello_board_ids)
-    jira_items = await _sync_jira(session, specs, cap, cfg)
+
+    async def safe(source: str, coro):
+        try:
+            return await coro
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Issue sync failed for %s: %s", source, exc)
+            return []
+
+    linear_items = await safe("linear", _sync_linear(session, specs, cap, cfg.linear_team_id))
+    github_items = await safe("github", _sync_github(session, specs, cap, cfg.github_owner, cfg.github_repo))
+    trello_items = await safe("trello", _sync_trello(session, specs, cap, cfg.trello_board_ids))
+    jira_items = await safe("jira", _sync_jira(session, specs, cap, cfg))
     return [*linear_items, *github_items, *trello_items, *jira_items]
 
 
