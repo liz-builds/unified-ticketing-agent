@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from llm.chat import chat_completion
 from merge_mcp.client import MergeMCPClient, tool_specs_to_openai_functions, serialize_tool_result
-from openai import AsyncOpenAI
 
 STANDUP_SYSTEM = """You are an engineering standup copilot. You help teammates summarize work in progress, risks, and blockers across tools (Linear, GitHub, Trello, Jira, and others exposed in the tool list).
 
@@ -16,22 +16,67 @@ Rules:
 """
 
 
-def _assistant_dict(msg: Any) -> dict[str, Any]:
-    out: dict[str, Any] = {"role": "assistant", "content": msg.content}
+def _msg_content(msg: Any) -> str | None:
+    if isinstance(msg, dict):
+        c = msg.get("content")
+        return str(c) if c is not None else None
+    c = getattr(msg, "content", None)
+    return str(c) if c is not None else None
+
+
+def _msg_tool_calls(msg: Any) -> list[Any] | None:
+    if isinstance(msg, dict):
+        tcs = msg.get("tool_calls")
+        return tcs if isinstance(tcs, list) else None
     tcs = getattr(msg, "tool_calls", None)
+    return list(tcs) if tcs else None
+
+
+def _tool_call_fn(tc: Any) -> tuple[str, str, str]:
+    """Returns (id, name, arguments_json)."""
+    if isinstance(tc, dict):
+        fn = tc.get("function") or {}
+        if isinstance(fn, dict):
+            return (
+                str(tc.get("id") or ""),
+                str(fn.get("name") or ""),
+                str(fn.get("arguments") or "{}"),
+            )
+        return (str(tc.get("id") or ""), str(getattr(fn, "name", "") or ""), str(getattr(fn, "arguments", None) or "{}"))
+    fn = tc.function
+    return (str(tc.id or ""), str(fn.name or ""), str(fn.arguments or "{}"))
+
+
+def _assistant_dict(msg: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {"role": "assistant", "content": _msg_content(msg)}
+    tcs = _msg_tool_calls(msg)
     if not tcs:
         return out
     out["tool_calls"] = []
     for tc in tcs:
-        fn = tc.function
+        tc_id, name, args = _tool_call_fn(tc)
         out["tool_calls"].append(
             {
-                "id": tc.id,
+                "id": tc_id,
                 "type": "function",
-                "function": {"name": fn.name, "arguments": fn.arguments or "{}"},
+                "function": {"name": name, "arguments": args or "{}"},
             }
         )
     return out
+
+
+def _choice_message(choice: Any) -> Any:
+    if isinstance(choice, dict):
+        return choice.get("message")
+    return getattr(choice, "message", None)
+
+
+def _completion_choices(completion: Any) -> list[Any]:
+    if isinstance(completion, dict):
+        raw = completion.get("choices") or []
+        return raw if isinstance(raw, list) else []
+    raw = getattr(completion, "choices", None) or []
+    return list(raw)
 
 
 async def _run_async_turn(
@@ -39,11 +84,8 @@ async def _run_async_turn(
     *,
     client: MergeMCPClient,
     messages: list[dict[str, Any]],
-    provider: str,
-    openai_api_key: str,
-    openai_model: str,
-    ollama_base_url: str,
-    ollama_model: str,
+    llm_model: str,
+    llm_api_base: str | None,
     work_items_summary: str,
     max_turns: int,
 ) -> str:
@@ -52,13 +94,7 @@ async def _run_async_turn(
     if len(tools) > 128:
         tools = tools[:128]
 
-    if provider == "openai":
-        aoai = AsyncOpenAI(api_key=openai_api_key or None)
-        model = openai_model
-    else:
-        base = ollama_base_url.rstrip("/")
-        aoai = AsyncOpenAI(api_key="ollama", base_url=base)
-        model = ollama_model
+    api_base = (llm_api_base or "").strip() or None
 
     system = (
         STANDUP_SYSTEM
@@ -68,26 +104,33 @@ async def _run_async_turn(
     msgs: list[dict[str, Any]] = [{"role": "system", "content": system}, *messages]
 
     for _ in range(max_turns):
-        completion = await aoai.chat.completions.create(
-            model=model,
+        completion = await chat_completion(
+            model=llm_model,
             messages=msgs,
             tools=tools,
             tool_choice="auto",
+            api_base=api_base,
         )
-        choice = completion.choices[0]
-        msg = choice.message
-        if choice.finish_reason == "tool_calls" and msg.tool_calls:
+        choices = _completion_choices(completion)
+        if not choices:
+            return "Model returned no choices."
+        choice = choices[0]
+        msg = _choice_message(choice)
+        tcs = _msg_tool_calls(msg)
+        if tcs:
             msgs.append(_assistant_dict(msg))
-            for tc in msg.tool_calls:
+            for tc in tcs:
+                tc_id, name, args_json = _tool_call_fn(tc)
                 try:
-                    args = json.loads(tc.function.arguments or "{}")
+                    args = json.loads(args_json or "{}")
                 except json.JSONDecodeError:
                     args = {}
-                raw = await session.call_tool(tc.function.name, args)
+                raw = await session.call_tool(name, args)
                 content = serialize_tool_result(raw)[:120_000]
-                msgs.append({"role": "tool", "tool_call_id": tc.id, "content": content})
+                msgs.append({"role": "tool", "tool_call_id": str(tc_id), "content": content})
             continue
-        return (msg.content or "").strip()
+        body = (_msg_content(msg) or "").strip()
+        return body
 
     return "Stopped after maximum tool-calling turns. Try narrowing your question."
 
@@ -96,11 +139,8 @@ def run_standup_agent_turn(
     client: MergeMCPClient,
     messages: list[dict[str, Any]],
     *,
-    provider: str,
-    openai_api_key: str,
-    openai_model: str,
-    ollama_base_url: str,
-    ollama_model: str,
+    llm_model: str,
+    llm_api_base: str | None = None,
     work_items_summary: str,
     max_turns: int = 8,
 ) -> str:
@@ -109,11 +149,8 @@ def run_standup_agent_turn(
             session,
             client=client,
             messages=messages,
-            provider=provider,
-            openai_api_key=openai_api_key,
-            openai_model=openai_model,
-            ollama_base_url=ollama_base_url,
-            ollama_model=ollama_model,
+            llm_model=llm_model,
+            llm_api_base=llm_api_base,
             work_items_summary=work_items_summary,
             max_turns=max_turns,
         )
