@@ -1,6 +1,6 @@
 # Unified standup bot (Streamlit + Merge Agent Handler)
 
-A minimal Streamlit app that syncs work items from **Trello**, **GitHub**, **Linear**, and **Jira** through [Merge Agent Handler](https://www.merge.dev/merge-agent-handler) (MCP), then answers standup-style questions with **OpenAI** or an **OpenAI-compatible** local model (for example **Ollama**).
+A minimal Streamlit app that syncs work items from **Trello**, **GitHub**, **Linear**, and **Jira** through [Merge Agent Handler](https://www.merge.dev/merge-agent-handler) (MCP), then answers standup-style questions with **OpenAI** or an local model (for example **Ollama**).
 
 This repository is **open source** under the [MIT License](LICENSE). You are welcome to copy, modify, and learn from the code. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose changes.
 
