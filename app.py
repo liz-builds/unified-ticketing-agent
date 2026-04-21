@@ -95,14 +95,22 @@ def main() -> None:
         st.markdown(f'<div class="uta-icon-wrap">{icon_label("layers", "Configuration", 18)}</div>', unsafe_allow_html=True)
         st.caption("Populate `.streamlit/secrets.toml` (see `.streamlit/secrets.toml.example`).")
 
-        provider = st.radio(
-            "Model provider",
-            ("OpenAI", "Open source (Ollama-compatible)"),
-            horizontal=False,
+        _lm = _secret("LLM_MODEL", "").strip()
+        _legacy = _secret("OPENAI_MODEL", "gpt-4o-mini")
+        _model_default = _lm or _legacy
+        llm_model = st.text_input(
+            "LLM model (LiteLLM id)",
+            value=_model_default,
+            help="Examples: gpt-4o-mini, openai/gpt-4o-mini, ollama/llama3.2, anthropic/claude-3-5-haiku-20241022. See LiteLLM provider docs for env vars.",
         )
-        openai_model = st.text_input("OpenAI model", value=_secret("OPENAI_MODEL", "gpt-4o-mini"))
-        ollama_base = st.text_input("Ollama base URL", value=_secret("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1"))
-        ollama_model = st.text_input("Ollama model", value=_secret("OLLAMA_MODEL", "llama3.2"))
+        _base = _secret("LLM_API_BASE", "").strip()
+        if not _base and _model_default.lower().startswith("ollama/"):
+            _base = _secret("OLLAMA_BASE_URL", "")
+        llm_api_base = st.text_input(
+            "Optional API base URL",
+            value=_base,
+            help="Leave empty for hosted providers. For local Ollama (OpenAI-compatible), set e.g. http://127.0.0.1:11434/v1 in secrets or here.",
+        )
 
         st.divider()
         st.markdown("**Scope filters**")
@@ -144,20 +152,24 @@ def main() -> None:
         ]
     if "last_sync_error" not in st.session_state:
         st.session_state.last_sync_error = ""
+    if "initial_fetch_done" not in st.session_state:
+        st.session_state.initial_fetch_done = False
+
+    cfg = SyncConfig(
+        max_per_source=max_per,
+        github_owner=gh_owner,
+        github_repo=gh_repo,
+        linear_team_id=linear_team,
+        trello_board_ids=trello_boards,
+        jira_jql=jira_jql,
+        jira_project_key=jira_project,
+    )
 
     if refresh:
+        st.session_state.initial_fetch_done = True
         if not client:
             st.session_state.last_sync_error = "Merge client not configured."
         else:
-            cfg = SyncConfig(
-                max_per_source=max_per,
-                github_owner=gh_owner,
-                github_repo=gh_repo,
-                linear_team_id=linear_team,
-                trello_board_ids=trello_boards,
-                jira_jql=jira_jql,
-                jira_project_key=jira_project,
-            )
             try:
                 items = run_issue_sync(client, cfg)
                 st.session_state.work_items = [i.model_dump(mode="json") for i in items]
@@ -166,6 +178,16 @@ def main() -> None:
             except Exception as exc:  # noqa: BLE001
                 st.session_state.last_sync_error = str(exc)
                 st.error(f"Sync failed: {exc}")
+    elif not st.session_state.initial_fetch_done:
+        st.session_state.initial_fetch_done = True
+        if client:
+            try:
+                with st.spinner("Loading work items from Merge…"):
+                    items = run_issue_sync(client, cfg)
+                st.session_state.work_items = [i.model_dump(mode="json") for i in items]
+                st.session_state.last_sync_error = ""
+            except Exception as exc:  # noqa: BLE001
+                st.session_state.last_sync_error = str(exc)
 
     items = _items_from_state()
     counts = _counts(items)
@@ -173,7 +195,25 @@ def main() -> None:
     n_github = counts["github"]
     n_trello = counts["trello"]
     n_jira = counts["jira"]
+    n_unknown = counts.get("unknown", 0)
     n_total = len(items)
+
+    st.markdown("**Synced work items**")
+    st.caption(
+        "How many issues, tickets, and cards were loaded from Merge on the last sync, split by tool. "
+        "Change scope in the sidebar, then use **Refresh work items** to pull again. "
+        "Optional filters narrow scope: GitHub owner/repo (otherwise issues assigned to you via search), "
+        "Linear team id, Trello board ids (otherwise your boards from list_boards), "
+        "Jira project or JQL (otherwise issues assigned to you)."
+    )
+    if st.session_state.last_sync_error:
+        st.error(st.session_state.last_sync_error)
+    elif st.session_state.initial_fetch_done and client and n_total == 0:
+        st.info(
+            "Last sync returned no items. Check that connectors are linked in Merge, "
+            "your tool pack exposes the expected tools (e.g. GitHub **search_issues** when owner/repo are blank), "
+            "and that you have assigned issues or other matching data in each system."
+        )
 
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
@@ -201,6 +241,10 @@ def main() -> None:
             f'<div class="uta-metric">{icon_label("refresh", f"Total — {n_total}", 18)}</div>',
             unsafe_allow_html=True,
         )
+    if n_unknown:
+        st.caption(
+            f"{n_unknown} loaded item(s) have an unrecognized source and are counted in **Total** but not in a per-tool tile."
+        )
 
     prompt = st.chat_input("Message")
     if prompt:
@@ -213,8 +257,6 @@ def main() -> None:
     if prompt:
         if not client:
             reply = "Merge is not configured, so I cannot call live tools. Add secrets and refresh."
-        elif provider == "OpenAI" and not _secret("OPENAI_API_KEY"):
-            reply = "OpenAI API key missing from secrets (OPENAI_API_KEY)."
         else:
             history = [
                 {"role": m["role"], "content": m["content"]}
@@ -224,14 +266,12 @@ def main() -> None:
             summary = _summarize_items(items)
             try:
                 with st.spinner("Thinking with tools…"):
+                    api_base = llm_api_base.strip() or None
                     reply = run_standup_agent_turn(
                         client,
                         history,
-                        provider="openai" if provider == "OpenAI" else "ollama",
-                        openai_api_key=_secret("OPENAI_API_KEY"),
-                        openai_model=openai_model,
-                        ollama_base_url=ollama_base,
-                        ollama_model=ollama_model,
+                        llm_model=llm_model.strip(),
+                        llm_api_base=api_base,
                         work_items_summary=summary,
                     )
             except Exception as exc:  # noqa: BLE001
