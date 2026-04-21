@@ -5,14 +5,17 @@ from typing import Any
 
 from llm.chat import chat_completion
 from merge_mcp.client import MergeMCPClient, tool_specs_to_openai_functions, serialize_tool_result
+from merge_mcp.tool_args import build_mcp_tool_arguments
 
-STANDUP_SYSTEM = """You are an engineering standup copilot. You help teammates summarize work in progress, risks, and blockers across tools (Linear, GitHub, Trello, Jira, and others exposed in the tool list).
+CHAT_SYSTEM = """You are a helpful assistant with access to tools for connected systems (GitHub, Jira, Trello, Linear, and others listed in the tool definitions).
 
 Rules:
-- Prefer facts from tool results and the provided work-item index. If information is missing, say so briefly.
+- Ground answers in tool results when the user asks about data in those systems; call tools as needed.
+- If information is missing after tools, say so briefly.
 - When citing items, include titles and URLs when available.
 - Keep answers concise and scannable (short paragraphs or bullet lists).
 - Do not use emojis.
+- Do not tell the user to connect or relink accounts unless a tool result explicitly reports an authentication or permission error. Empty tool results usually mean no matching data for the query, not missing linkage.
 """
 
 
@@ -86,22 +89,17 @@ async def _run_async_turn(
     messages: list[dict[str, Any]],
     llm_model: str,
     llm_api_base: str | None,
-    work_items_summary: str,
     max_turns: int,
 ) -> str:
     specs = await client.list_tool_specs(session)
+    spec_by_name = {s.name: s for s in specs}
     tools = tool_specs_to_openai_functions(specs)
     if len(tools) > 128:
         tools = tools[:128]
 
     api_base = (llm_api_base or "").strip() or None
 
-    system = (
-        STANDUP_SYSTEM
-        + "\n\nWork item index (trimmed; may be incomplete):\n"
-        + (work_items_summary or "(none)").strip()[:12_000]
-    )
-    msgs: list[dict[str, Any]] = [{"role": "system", "content": system}, *messages]
+    msgs: list[dict[str, Any]] = [{"role": "system", "content": CHAT_SYSTEM}, *messages]
 
     for _ in range(max_turns):
         completion = await chat_completion(
@@ -125,7 +123,19 @@ async def _run_async_turn(
                     args = json.loads(args_json or "{}")
                 except json.JSONDecodeError:
                     args = {}
-                raw = await session.call_tool(name, args)
+                if isinstance(args, dict) and "input" in args and isinstance(args["input"], dict):
+                    inner = dict(args["input"])
+                elif isinstance(args, dict):
+                    inner = dict(args)
+                else:
+                    inner = {}
+                tool_spec = spec_by_name.get(name)
+                call_args = (
+                    build_mcp_tool_arguments(tool_spec, inner)
+                    if tool_spec
+                    else (args if isinstance(args, dict) else {})
+                )
+                raw = await session.call_tool(name, call_args)
                 content = serialize_tool_result(raw)[:120_000]
                 msgs.append({"role": "tool", "tool_call_id": str(tc_id), "content": content})
             continue
@@ -141,7 +151,6 @@ def run_standup_agent_turn(
     *,
     llm_model: str,
     llm_api_base: str | None = None,
-    work_items_summary: str,
     max_turns: int = 8,
 ) -> str:
     async def op(session: Any) -> str:
@@ -151,7 +160,6 @@ def run_standup_agent_turn(
             messages=messages,
             llm_model=llm_model,
             llm_api_base=llm_api_base,
-            work_items_summary=work_items_summary,
             max_turns=max_turns,
         )
 
