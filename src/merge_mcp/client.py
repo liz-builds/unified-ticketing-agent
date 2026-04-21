@@ -2,11 +2,42 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
 T = TypeVar("T")
+
+_mcp_merge_progress_filter_installed = False
+
+
+def _ensure_merge_mcp_log_filter() -> None:
+    """Suppress noisy SDK warnings for Merge's `$/progress` JSON-RPC notifications.
+
+    Merge Agent Handler emits `method='$/progress'` (VS Code / LSP-style) with an
+    info payload on connect. The `mcp` package only models MCP `notifications/*`
+    types, so `ServerNotification` validation fails and `mcp.shared.session` logs a
+    huge Pydantic error — even though the receive loop continues. Safe to drop.
+    """
+    global _mcp_merge_progress_filter_installed
+    if _mcp_merge_progress_filter_installed:
+        return
+    _mcp_merge_progress_filter_installed = True
+
+    class _MergeProgressNoiseFilter(logging.Filter):
+        def filter(self, record: logging.LogRecord) -> bool:
+            if record.levelno != logging.WARNING:
+                return True
+            try:
+                msg = record.getMessage()
+            except Exception:
+                return True
+            if "Failed to validate notification:" in msg and "$/progress" in msg:
+                return False
+            return True
+
+    logging.getLogger().addFilter(_MergeProgressNoiseFilter())
 
 
 def run_async(coro: Awaitable[T]) -> T:
@@ -78,6 +109,7 @@ class MergeMCPClient:
         }
 
     async def _with_session(self, fn: Callable[[Any], Awaitable[T]]) -> T:
+        _ensure_merge_mcp_log_filter()
         from mcp import ClientSession
         from mcp.client.streamable_http import streamablehttp_client
 
