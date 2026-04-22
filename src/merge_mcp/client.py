@@ -2,14 +2,45 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+import logging
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
 T = TypeVar("T")
 
+_mcp_merge_progress_filter_installed = False
 
-def run_async(coro: Awaitable[T]) -> T:
+
+def _ensure_merge_mcp_log_filter() -> None:
+    """Suppress noisy SDK warnings for Merge's `$/progress` JSON-RPC notifications.
+
+    Merge Agent Handler emits `method='$/progress'` (VS Code / LSP-style) with an
+    info payload on connect. The `mcp` package only models MCP `notifications/*`
+    types, so `ServerNotification` validation fails and `mcp.shared.session` logs a
+    huge Pydantic error — even though the receive loop continues. Safe to drop.
+    """
+    global _mcp_merge_progress_filter_installed
+    if _mcp_merge_progress_filter_installed:
+        return
+    _mcp_merge_progress_filter_installed = True
+
+    class _MergeProgressNoiseFilter(logging.Filter):
+        def filter(self, record: logging.LogRecord) -> bool:
+            if record.levelno != logging.WARNING:
+                return True
+            try:
+                msg = record.getMessage()
+            except Exception:
+                return True
+            if "Failed to validate notification:" in msg and "$/progress" in msg:
+                return False
+            return True
+
+    logging.getLogger().addFilter(_MergeProgressNoiseFilter())
+
+
+def run_async(coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
@@ -78,6 +109,7 @@ class MergeMCPClient:
         }
 
     async def _with_session(self, fn: Callable[[Any], Awaitable[T]]) -> T:
+        _ensure_merge_mcp_log_filter()
         from mcp import ClientSession
         from mcp.client.streamable_http import streamablehttp_client
 
@@ -101,30 +133,20 @@ class MergeMCPClient:
             name = getattr(t, "name", "") or ""
             desc = getattr(t, "description", None) or ""
             schema = getattr(t, "inputSchema", None) or getattr(t, "input_schema", None)
-            if hasattr(schema, "model_dump"):
-                schema_dict = schema.model_dump(by_alias=True, exclude_none=True)
+            model_dump = getattr(schema, "model_dump", None)
+            if callable(model_dump):
+                dumped = model_dump(by_alias=True, exclude_none=True)
+                schema_dict = dict(dumped) if isinstance(dumped, dict) else {"type": "object", "properties": {}}
             elif isinstance(schema, dict):
-                schema_dict = schema
+                schema_dict = dict(schema)
             else:
                 schema_dict = {"type": "object", "properties": {}}
             out.append(ToolSpec(name=name, description=desc, input_schema=schema_dict))
         return out
 
-    def list_tools_sync(self) -> list[ToolSpec]:
-        async def op(session: Any) -> list[ToolSpec]:
-            return await self.list_tool_specs(session)
-
-        return self.run(op)
-
     async def execute_tool(self, session: Any, name: str, arguments: dict[str, Any]) -> str:
         result = await session.call_tool(name, arguments)
         return serialize_tool_result(result)
-
-    def call_tool_sync(self, name: str, arguments: dict[str, Any]) -> str:
-        async def op(session: Any) -> str:
-            return await self.execute_tool(session, name, arguments)
-
-        return self.run(op)
 
 
 def tool_specs_to_openai_functions(specs: list[ToolSpec]) -> list[dict[str, Any]]:

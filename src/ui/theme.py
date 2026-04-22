@@ -1,158 +1,317 @@
 from __future__ import annotations
 
+import math
+
 import streamlit as st
 
 _SVG_NS = "http://www.w3.org/2000/svg"
 
 
-def _svg(icon_id: str, paths: str, size: int = 18) -> str:
+def landing_logo_html(size: int = 56) -> str:
+    """Hub-and-spokes mark similar to Streamlit’s assistant landing."""
+    s = size
+    r_hub, r_spoke = 4, 3
+    cx, cy = s / 2, s / 2
+    spokes = []
+    for i in range(6):
+        ang = math.pi / 2 + i * math.pi / 3
+        sx = cx + (s * 0.34) * math.cos(ang)
+        sy = cy - (s * 0.34) * math.sin(ang)
+        spokes.append(f'<circle cx="{sx:.2f}" cy="{sy:.2f}" r="{r_spoke}" fill="#3D4044"/>')
+    hub = f'<circle cx="{cx}" cy="{cy}" r="{r_hub}" fill="#3D4044"/>'
+    lines = []
+    for i in range(6):
+        ang = math.pi / 2 + i * math.pi / 3
+        sx = cx + (s * 0.34) * math.cos(ang)
+        sy = cy - (s * 0.34) * math.sin(ang)
+        lines.append(
+            f'<line x1="{cx}" y1="{cy}" x2="{sx:.2f}" y2="{sy:.2f}" '
+            'stroke="#3D4044" stroke-width="1.5" stroke-linecap="round"/>'
+        )
+    inner = "\n  ".join(lines + spokes + [hub])
     return (
-        f'<svg xmlns="{_SVG_NS}" width="{size}" height="{size}" viewBox="0 0 24 24" '
-        'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-        f'stroke-linejoin="round" class="uta-icon" aria-hidden="true" data-icon="{icon_id}">{paths}</svg>'
+        f'<div class="uta-landing-logo" aria-hidden="true">'
+        f'<svg width="{s}" height="{s}" viewBox="0 0 {s} {s}" xmlns="{_SVG_NS}">\n  {inner}\n</svg>'
+        f"</div>"
     )
-
-
-def icon(name: str, size: int = 18) -> str:
-    """Inline Lucide-style SVGs (stroke icons)."""
-    icons = {
-        "message": _svg(
-            "message",
-            '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
-            size,
-        ),
-        "refresh": _svg(
-            "refresh",
-            '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>'
-            '<path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>'
-            '<path d="M16 21h5v-5"/>',
-            size,
-        ),
-        "layers": _svg(
-            "layers",
-            '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/>'
-            '<path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/>'
-            '<path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
-            size,
-        ),
-        "circle-dot": _svg(
-            "circle-dot",
-            '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
-            size,
-        ),
-        "send": _svg(
-            "send",
-            '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
-            size,
-        ),
-        "github": _svg(
-            "github",
-            '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.38-5.38-.38-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/>'
-            '<path d="M9 18c-4.51 2-5-2-7-2"/>',
-            size,
-        ),
-        "ticket": _svg(
-            "ticket",
-            '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>'
-            '<path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
-            size,
-        ),
-    }
-    return icons.get(name, icons["circle-dot"])
 
 
 def inject_theme() -> None:
     st.markdown(
-        """
+        f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-:root {
-  --uta-bg: #f4f1eb;
-  --uta-panel: #ebe6dd;
-  --uta-ink: #141414;
-  --uta-muted: #5c5c5c;
-  --uta-line: #cfc7ba;
-  --uta-accent: #1a1a1a;
-}
+:root {{
+  --uta-bg: #eef1f5;
+  --uta-panel: #ffffff;
+  --uta-ink: #31333f;
+  --uta-muted: #6c6c7a;
+  --uta-line: #e0e2e6;
+  --uta-accent: #31333f;
+}}
 
-html, body, [class*="css"]  {
-  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
-}
+html, body, [class*="css"] {{
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}}
 
-.block-container {
-  padding-top: 1.25rem;
+.block-container {{
+  padding-top: 4.5rem;
   padding-bottom: 3rem;
-  max-width: 1100px;
-}
+  max-width: 900px;
+}}
 
-.stApp {
-  background: radial-gradient(1200px 600px at 10% -10%, #e3ded4 0%, var(--uta-bg) 55%, #efeae2 100%);
+.stApp {{
+  background: var(--uta-bg);
   color: var(--uta-ink);
-}
+}}
 
-[data-testid="stSidebar"] {
-  background: linear-gradient(180deg, #e8e2d8 0%, #e3ddd3 100%);
-  border-right: 1px solid var(--uta-line);
-}
+.uta-hero-shell {{
+  max-width: 720px;
+  margin: 0 auto;
+  text-align: center;
+  padding: 2.5rem 1rem 2rem;
+}}
 
-.uta-hero {
-  border: 1px solid var(--uta-line);
-  background: rgba(255,255,255,0.35);
-  backdrop-filter: blur(6px);
-  border-radius: 14px;
-  padding: 1.1rem 1.25rem;
-  margin-bottom: 1rem;
-  box-shadow: 0 10px 30px rgba(20,20,20,0.06);
-  animation: utaFadeUp 520ms ease-out both;
-}
+.uta-landing-logo {{
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.75rem;
+}}
 
-.uta-metric {
-  border: 1px solid var(--uta-line);
-  background: rgba(255,255,255,0.45);
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
-  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
-  animation: utaFadeUp 520ms ease-out both;
-}
-.uta-metric:hover {
-  transform: translateY(-2px);
-  border-color: #b9b0a2;
-  box-shadow: 0 12px 28px rgba(20,20,20,0.08);
-}
+.uta-hero-title {{
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--uta-ink);
+  margin: 0 0 0.5rem;
+  line-height: 1.2;
+}}
 
-.uta-icon-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  color: var(--uta-accent);
-  vertical-align: middle;
-}
-.uta-icon {
-  display: inline-block;
-  vertical-align: middle;
-}
+.uta-hero-sub {{
+  font-size: 1rem;
+  color: var(--uta-muted);
+  margin: 0 auto 2rem;
+  max-width: 34rem;
+  line-height: 1.5;
+  text-align: left;
+}}
 
-div[data-testid="stChatMessage"] {
+/* Form: transparent shell, the horizontal block inside is the pill */
+section.main div[data-testid="stForm"],
+div[data-testid="stForm"] {{
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}}
+
+section.main div[data-testid="stForm"] div[data-testid="stVerticalBlockBorderWrapper"],
+div[data-testid="stForm"] div[data-testid="stVerticalBlockBorderWrapper"] {{
+  border: none !important;
+  background: transparent !important;
+}}
+
+/* The horizontal block is the pill */
+section.main div[data-testid="stForm"] div[data-testid="stHorizontalBlock"],
+div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] {{
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  background: #fff !important;
+  border: 1px solid rgba(49,51,63,0.2) !important;
+  border-radius: 9999px !important;
+  overflow: hidden !important;
+  padding: 0 0 0 1.2rem !important;
+  min-height: 3rem !important;
+  box-shadow: none !important;
+}}
+
+section.main div[data-testid="stForm"] div[data-testid="stHorizontalBlock"]:focus-within,
+div[data-testid="stForm"] div[data-testid="stHorizontalBlock"]:focus-within {{
+  border-color: rgba(49,51,63,0.5) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}}
+
+/* First column (text input) stretches */
+section.main div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div:first-child,
+div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div:first-child {{
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}}
+
+/* Second column (button) is as narrow as possible */
+section.main div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div:last-child,
+div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div:last-child {{
+  flex: 0 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  padding: 0 1.2rem 0 0 !important;
+}}
+
+/* Streamlit helper text: hide */
+section.main div[data-testid="stForm"] [data-testid="InputInstructions"],
+div[data-testid="stForm"] [data-testid="InputInstructions"] {{
+  display: none !important;
+}}
+
+/* Text input internals: no chrome */
+section.main div[data-testid="stForm"] .stTextInput label,
+div[data-testid="stForm"] .stTextInput label {{
+  display: none !important;
+}}
+
+section.main div[data-testid="stForm"] div[data-testid="stTextInput"],
+div[data-testid="stForm"] div[data-testid="stTextInput"] {{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}}
+
+section.main div[data-testid="stForm"] .stTextInput [data-baseweb="input"],
+section.main div[data-testid="stForm"] .stTextInput [data-baseweb="base-input"],
+section.main div[data-testid="stForm"] div[data-testid="stTextInputRootElement"],
+section.main div[data-testid="stForm"] .stTextInput > div,
+section.main div[data-testid="stForm"] .stTextInput > div > div,
+div[data-testid="stForm"] .stTextInput [data-baseweb="input"],
+div[data-testid="stForm"] .stTextInput [data-baseweb="base-input"],
+div[data-testid="stForm"] div[data-testid="stTextInputRootElement"],
+div[data-testid="stForm"] .stTextInput > div,
+div[data-testid="stForm"] .stTextInput > div > div {{
+  display: flex !important;
+  align-items: center !important;
+  background: transparent !important;
+  border: none !important;
+  border-width: 0 !important;
+  outline: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}}
+
+section.main div[data-testid="stForm"] .stTextInput input,
+div[data-testid="stForm"] .stTextInput input {{
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 1rem !important;
+  line-height: 1.2 !important;
+  height: 3rem !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  box-shadow: none !important;
+  color: var(--uta-ink) !important;
+}}
+
+section.main div[data-testid="stForm"] .stTextInput input::placeholder,
+div[data-testid="stForm"] .stTextInput input::placeholder {{
+  color: #8b8b98 !important;
+  opacity: 1 !important;
+}}
+
+section.main div[data-testid="stForm"] .stTextInput input:focus,
+div[data-testid="stForm"] .stTextInput input:focus {{
+  outline: none !important;
+  box-shadow: none !important;
+}}
+
+/* Send button: bare icon, no background */
+section.main div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div:last-child button,
+div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div:last-child button {{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  color: #bcc4d0 !important;
+  font-size: 1rem !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  transition: color 0.15s !important;
+}}
+
+/* Empty: non-interactive */
+div[data-testid="stForm"] div[data-testid="stHorizontalBlock"]:has(.stTextInput input:placeholder-shown) > div:last-child button {{
+  pointer-events: none !important;
+  cursor: default !important;
+  color: #bcc4d0 !important;
+}}
+
+/* Has text: dark and clickable */
+div[data-testid="stForm"] div[data-testid="stHorizontalBlock"]:has(.stTextInput input:not(:placeholder-shown)) > div:last-child button {{
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  color: #31333f !important;
+}}
+
+/* Chips row: flex container that wraps pill chips naturally */
+.st-key-chips_row > div[data-testid="stVerticalBlock"] {{
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  gap: 0.5rem !important;
+  align-items: center !important;
+}}
+
+/* Every direct child (element wrapper) must not stretch */
+.st-key-chips_row > div[data-testid="stVerticalBlock"] > div[data-testid="stVerticalBlockBorderWrapper"],
+.st-key-chips_row > div[data-testid="stVerticalBlock"] > div[data-testid="stVerticalBlockBorderWrapper"] > div,
+.st-key-chips_row [data-testid="stButton"] {{
+  width: auto !important;
+  flex: 0 0 auto !important;
+}}
+
+/* The chip button itself */
+.st-key-chips_row button {{
+  border-radius: 9999px !important;
+  background: #fff !important;
+  border: 1px solid var(--uta-line) !important;
+  color: var(--uta-ink) !important;
+  font-weight: 500 !important;
+  font-size: 0.9rem !important;
+  padding: 0.5rem 1.1rem !important;
+  width: auto !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+}}
+
+.st-key-chips_row button:hover {{
+  border-color: #c5c8ce !important;
+  background: #fafbfc !important;
+}}
+
+div[data-testid="stChatMessage"] {{
   animation: utaFadeUp 420ms ease-out both;
-}
+}}
 
-@keyframes utaFadeUp {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+@keyframes utaFadeUp {{
+  from {{ opacity: 0; transform: translateY(6px); }}
+  to {{ opacity: 1; transform: translateY(0); }}
+}}
 
-@media (prefers-reduced-motion: reduce) {
-  .uta-hero, .uta-metric, div[data-testid="stChatMessage"] {
+@media (prefers-reduced-motion: reduce) {{
+  div[data-testid="stChatMessage"] {{
     animation: none !important;
-  }
-  .uta-metric:hover { transform: none; }
-}
+  }}
+}}
 </style>
         """,
         unsafe_allow_html=True,
     )
-
-
-def icon_label(icon_name: str, label: str, size: int = 18) -> str:
-    return f'<span class="uta-icon-wrap">{icon(icon_name, size)}<span>{label}</span></span>'
