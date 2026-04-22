@@ -109,10 +109,7 @@ Copy [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) to `.s
 | `MERGE_API_HOST` | Optional. Default `https://ah-api.merge.dev` |
 | `LLM_MODEL` | LiteLLM model id, e.g. `gpt-4o-mini`, `openai/gpt-4o-mini`, `ollama/llama3.2` |
 | `LLM_API_BASE` | Optional custom OpenAI-compatible base URL |
-| `OPENAI_API_KEY` | Provider key for OpenAI/OpenAI-compatible models |
-| `OPENAI_MODEL` | Optional legacy fallback if `LLM_MODEL` is unset |
-| `OLLAMA_BASE_URL` | Optional legacy base URL when model id starts with `ollama/` |
-| `OLLAMA_MODEL` | Deprecated; prefer `LLM_MODEL=ollama/<name>` |
+| `OPENAI_API_KEY` | Optional provider key for OpenAI/OpenAI-compatible models |
 | `SLACK_WORKSPACE` | Optional Slack workspace/team context |
 | `SLACK_CHANNEL` | Optional Slack channel id/name for forwarding assistant replies |
 | `SLACK_APP_NAME` | Optional message label (default `Unified standup assistant`) |
