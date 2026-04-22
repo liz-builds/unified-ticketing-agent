@@ -1,12 +1,16 @@
 # Unified standup bot (Streamlit + Merge Agent Handler)
 
-A minimal Streamlit app that answers standup-style questions through **[LiteLLM](https://docs.litellm.ai/docs/)** while the assistant calls **Merge Agent Handler** (MCP) tools for live data from **Trello**, **GitHub**, **Linear**, **Jira**, **Slack**, and other connectors in your tool pack.
+Most agent prototypes break at the same point: connecting an LLM to real tools safely and reliably. The hardest parts are usually connector sprawl, per-user auth, and keeping tool access scoped correctly.
+
+This project is a minimal Streamlit app that answers standup-style questions through **[LiteLLM](https://docs.litellm.ai/docs/)** while the assistant calls **Merge Agent Handler** (MCP) tools for live data from **Trello**, **GitHub**, **Linear**, **Jira**, **Slack**, and other connectors in your tool pack.
+
+From building this, the practical value of Merge Agent Handler was having one MCP integration surface for tool discovery and execution, instead of writing and maintaining custom wrappers for each SaaS API.
 
 This repository is **open source** under the [MIT License](LICENSE). You are welcome to copy, modify, and learn from the code. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose changes.
 
-## Why Merge Agent Handler makes this easy
+## Core approach
 
-You do not need to build custom SDK wrappers for every tool. This app:
+This app:
 
 - connects once with a tool pack + registered user
 - discovers available tools dynamically at runtime
@@ -81,6 +85,17 @@ Requirements: **Python 3.11+** recommended.
 2. A **Tool Pack** with the connectors/tools you want the assistant to use.
 3. A **Registered User** linked to that tool pack, with connectors authenticated via Merge **Link**.
 4. LLM access for your chosen model (for example `OPENAI_API_KEY` for OpenAI, or a local OpenAI-compatible endpoint for Ollama).
+
+## Best practices and suggestions
+
+This repo intentionally keeps the implementation small. If you adapt it for production, these are recommended improvements based on Merge Agent Handler docs:
+
+- Create **one Registered User per end user** (instead of relying on one static `MERGE_REGISTERED_USER_ID`) to preserve credential isolation.
+- Handle **`authenticate_*` tool calls** by extracting the returned `linkToken` and launching Merge Link during chat when a connector is not authenticated.
+- Keep Tool Packs **least privilege** by enabling only connectors and tools required for the specific agent workflow.
+- Configure and test **Security Rules** (`warn`, `redact`, `block`) and make sure the app clearly explains blocked/redacted outcomes to users.
+- Use consistent **custom `X-*` request headers** (for example chat session/workflow IDs) to improve auditability and debugging in Merge logs.
+- Run **tool-call evaluations** against representative prompts before production to catch wrong tool selection, bad arguments, and unsafe edge cases.
 
 ## Configuration
 
