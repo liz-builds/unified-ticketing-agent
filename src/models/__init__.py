@@ -1,3 +1,3 @@
-from .work_item import WorkItem, WorkItemSource
+"""Model package placeholder for future runtime models."""
 
-__all__ = ["WorkItem", "WorkItemSource"]
+__all__: list[str] = []
