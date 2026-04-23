@@ -4,6 +4,12 @@ from typing import Any
 
 import litellm
 
+# LiteLLM defaults to httpx over an aiohttp transport. This app runs completions
+# inside short-lived `asyncio.run(...)` scopes (see MergeMCPClient); those aiohttp
+# sessions are not always finalized before the loop closes, which surfaces as
+# "Unclosed client session" / "Unclosed connector" from asyncio. Prefer plain httpx.
+litellm.disable_aiohttp_transport = True
+
 
 async def chat_completion(
     *,
