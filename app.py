@@ -95,9 +95,9 @@ def _connector_defaults() -> AgentConnectorDefaults:
             github_owner=owner_part.strip(),
         )
 
-    repo_short = raw_repo or "unified-ticketing-agent"
+    repo_short = raw_repo
     owner = owner_secret
-    if not owner and go_git and gr_git and (not raw_repo or repo_short.lower() == gr_git.lower()):
+    if repo_short and not owner and go_git and gr_git and repo_short.lower() == gr_git.lower():
         owner = go_git
 
     return AgentConnectorDefaults(
