@@ -97,6 +97,11 @@ html, body, [class*="css"] {{
   text-align: left;
 }}
 
+/* Composer: keep the pill input last (below hero, chips, or transcript) */
+.st-key-ask_footer {{
+  margin-top: 1.5rem;
+}}
+
 /* Form: transparent shell, the horizontal block inside is the pill */
 section.main div[data-testid="stForm"],
 div[data-testid="stForm"] {{
@@ -157,12 +162,6 @@ div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div:last-child 
   justify-content: center !important;
   margin: 0 !important;
   padding: 0 1.2rem 0 0 !important;
-}}
-
-/* Streamlit helper text: hide */
-section.main div[data-testid="stForm"] [data-testid="InputInstructions"],
-div[data-testid="stForm"] [data-testid="InputInstructions"] {{
-  display: none !important;
 }}
 
 /* Text input internals: no chrome */
@@ -256,6 +255,11 @@ div[data-testid="stForm"] div[data-testid="stHorizontalBlock"]:has(.stTextInput 
   color: #31333f !important;
 }}
 
+/* Suggestions: space above chips when they follow transcript or hero */
+.st-key-chips_row {{
+  margin-top: 1rem;
+}}
+
 /* Chips row: flex container that wraps pill chips naturally */
 .st-key-chips_row > div[data-testid="stVerticalBlock"] {{
   display: flex !important;
@@ -314,4 +318,25 @@ div[data-testid="stChatMessage"] {{
 </style>
         """,
         unsafe_allow_html=True,
+    )
+    # Markdown <style> is scoped / loses to Emotion on widgets in recent Streamlit.
+    # st.html attaches in the app tree; a non-style-only body keeps it on the main
+    # path (see https://github.com/streamlit/streamlit/issues/10384). Prefix with
+    # .stApp for specificity. This app has a single composer text_input.
+    st.html(
+        '<span aria-hidden="true" style="display:none!important;font-size:0">.</span>'
+        "<style>"
+        "html body div.stApp [data-testid=\"InputInstructions\"],"
+        "html body div.stApp [data-testid=\"stFormSubmitInstruction\"] {"
+        "display:none !important;"
+        "visibility:hidden !important;"
+        "height:0 !important;"
+        "overflow:hidden !important;"
+        "margin:0 !important;"
+        "padding:0 !important;"
+        "border:0 !important;"
+        "clip-path:inset(50%) !important;"
+        "}"
+        "</style>",
+        width="content",
     )

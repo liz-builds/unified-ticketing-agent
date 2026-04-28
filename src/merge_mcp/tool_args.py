@@ -22,9 +22,11 @@ def effective_input_schema(spec: ToolSpec | None) -> dict[str, Any] | None:
     return None
 
 
-def _default_value_for_property(prop: Any) -> Any:
+def _default_value_for_property(prop: Any, *, field_name: str = "") -> Any:
     if not isinstance(prop, dict):
         return None
+    if "default" in prop:
+        return prop["default"]
     if "anyOf" in prop:
         opts = [o for o in prop["anyOf"] if isinstance(o, dict)]
         if any(o.get("type") == "null" for o in opts):
@@ -36,8 +38,14 @@ def _default_value_for_property(prop: Any) -> Any:
         if enums:
             return enums[0]["enum"][0]
     t = prop.get("type")
-    if t == "integer":
-        return 0
+    if t in ("integer", "number"):
+        key = field_name.lower()
+        # Avoid sending max_results/limit as 0 (many APIs return no rows).
+        if any(s in key for s in ("max", "limit", "first", "per_page", "perpage", "size", "count")):
+            return 50
+        if any(s in key for s in ("start", "offset", "skip", "page")) and "per" not in key:
+            return 0
+        return 50
     if t == "string":
         return ""
     if t == "boolean":
@@ -53,7 +61,7 @@ def _defaults_for_object_schema(obj_schema: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     sub_props = obj_schema.get("properties") or {}
     for key in obj_schema.get("required") or []:
-        out[key] = _default_value_for_property(sub_props.get(key, {}))
+        out[key] = _default_value_for_property(sub_props.get(key, {}), field_name=key)
     return out
 
 
@@ -61,7 +69,7 @@ def defaults_for_inner_schema(inner_schema: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     props = inner_schema.get("properties") or {}
     for key in inner_schema.get("required") or []:
-        out[key] = _default_value_for_property(props.get(key, {}))
+        out[key] = _default_value_for_property(props.get(key, {}), field_name=key)
     return out
 
 

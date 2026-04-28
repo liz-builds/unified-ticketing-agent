@@ -82,12 +82,17 @@ def send_chat_turn_to_slack_via_merge(
     app_name: str = "Unified standup assistant",
     workspace: str = "",
     channel: str = "",
+    include_assistant_reply: bool = True,
 ) -> bool:
-    text = (
-        f"*{_trim(app_name, 120)}*\n"
-        f"*Question:*\n{_trim(user_message, 4_000)}\n\n"
-        f"*Answer:*\n{_trim(assistant_message, 30_000)}"
-    )
+    if include_assistant_reply:
+        text = (
+            f"*{_trim(app_name, 120)}*\n"
+            f"*Question:*\n{_trim(user_message, 4_000)}\n\n"
+            f"*Answer:*\n{_trim(assistant_message, 30_000)}"
+        )
+    else:
+        body = _trim(user_message, 30_000)
+        text = body if body else _trim(app_name, 120)
 
     async def op(session: Any) -> bool:
         specs = await client.list_tool_specs(session)
