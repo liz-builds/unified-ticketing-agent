@@ -119,17 +119,17 @@ Copy [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) to `.s
 | `MERGE_TOOL_PACK_ID` | Tool pack UUID |
 | `MERGE_REGISTERED_USER_ID` | Registered user UUID |
 | `MERGE_API_HOST` | Optional. Default `https://ah-api.merge.dev` |
-| `LLM_MODEL` | LiteLLM model id, e.g. `anthropic/claude-sonnet-4-6`, `gpt-4o-mini`, `ollama/llama3.2` |
+| `LLM_MODEL` | LiteLLM model id for your provider (see [LiteLLM docs](https://docs.litellm.ai/docs/)); if empty, the app uses `OPENAI_MODEL` from the environment or an internal default |
 | `LLM_API_BASE` | Optional custom OpenAI-compatible base URL |
 | `ANTHROPIC_API_KEY` | Required for Claude when `LLM_MODEL` uses the `anthropic/` prefix (copied into the process environment at startup) |
 | `OPENAI_API_KEY` | Required for OpenAI (or OpenAI-compatible) models when using OpenAI model ids |
-| `SLACK_FORWARD_TRIGGERS` | Optional. Comma/newline-separated string, or a TOML string array of opt-in phrases; when unset or empty, defaults apply (including `post this to slack`, `send this to slack`, `post to slack`, …) |
+| `SLACK_FORWARD_TRIGGERS` | Optional. Comma/newline-separated string or TOML string array of opt-in phrases; if unset or empty, built-in phrases apply—see [`src/slack_opt_in.py`](src/slack_opt_in.py) |
 | `SLACK_WORKSPACE` | Optional Slack workspace/team context |
 | `SLACK_CHANNEL` | Optional Slack channel id/name for forwarded Slack messages |
 | `SLACK_APP_NAME` | Optional message label (default `Unified standup assistant`) |
 | `DEFAULT_TRELLO_BOARD_ID` | Optional. Trello short id or full board URL (`…/b/BOARD_ID/…`); default board when the user does not name another |
-| `DEFAULT_GITHUB_REPO` | Optional. Short repo name or `owner/repo`. If unset, defaults to `unified-ticketing-agent` |
-| `DEFAULT_GITHUB_OWNER` | Optional. GitHub user/org for `owner` + `repo` tools. If unset, the app tries `git remote get-url origin` when the clone’s repo name matches `DEFAULT_GITHUB_REPO` |
+| `DEFAULT_GITHUB_REPO` | Optional. Short repo name or `owner/repo`. If unset, no default repository is injected into the prompt or tool arguments |
+| `DEFAULT_GITHUB_OWNER` | Optional. GitHub user/org when using a short repo name. If unset, the app may infer owner from `git remote get-url origin` when the short repo name matches the clone (hosts without `.git` cannot use this) |
 
 If GitHub tools report the repository was not found, set `DEFAULT_GITHUB_REPO` to the full `owner/repo` string, or set `DEFAULT_GITHUB_OWNER`. Streamlit Cloud and other deploys without a `.git` folder cannot infer the owner from git.
 
