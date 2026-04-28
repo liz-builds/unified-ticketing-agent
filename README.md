@@ -8,6 +8,17 @@ Merge Agent Handler provides one MCP surface for tool discovery and execution, s
 
 This repository is **open source** under the [MIT License](LICENSE). You are welcome to copy, modify, and learn from the code. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose changes.
 
+## Using this repo to learn
+
+Suggested reading order:
+
+1. [`app.py`](app.py) — Streamlit UI, secrets, wiring into the agent and optional Slack relay.
+2. [`src/merge_mcp/client.py`](src/merge_mcp/client.py) — MCP session, listing tools, calling tools.
+3. [`src/agent/loop.py`](src/agent/loop.py) — system prompt, tool schemas, tool-calling loop.
+4. [`src/llm/chat.py`](src/llm/chat.py) — LiteLLM completion wrapper.
+
+Good first experiments: change the LLM model and API keys, point at your own tool pack and registered user, set optional `DEFAULT_*` connector hints for your boards/repos, and adjust the suggestion chips in `app.py`.
+
 ## Core approach
 
 This app:
