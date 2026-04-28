@@ -4,7 +4,7 @@ Most agent prototypes break at the same point: connecting an LLM to real tools s
 
 This project is a minimal Streamlit app that answers standup-style questions through **[LiteLLM](https://docs.litellm.ai/docs/)** while the assistant calls **Merge Agent Handler** (MCP) tools for live data from **Trello**, **GitHub**, **Linear**, **Jira**, **Slack**, and other connectors in your tool pack.
 
-From building this, the practical value of Merge Agent Handler was having one MCP integration surface for tool discovery and execution, instead of writing and maintaining custom wrappers for each SaaS API.
+Merge Agent Handler provides one MCP surface for tool discovery and execution, so you can avoid hand-writing and maintaining separate API wrappers for each SaaS product.
 
 This repository is **open source** under the [MIT License](LICENSE). You are welcome to copy, modify, and learn from the code. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose changes.
 
