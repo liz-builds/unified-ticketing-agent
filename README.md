@@ -60,7 +60,7 @@ flowchart LR
 
 1. **`MergeMCPClient`** ([`src/merge_mcp/client.py`](src/merge_mcp/client.py)) connects to Merge’s streamable HTTP MCP endpoint, lists tools, and invokes them.
 2. **`run_standup_agent_turn`** ([`src/agent/loop.py`](src/agent/loop.py)) builds the system prompt, exposes Merge tools via OpenAI-shaped tool definitions, and runs a short tool-calling loop through **LiteLLM**.
-3. **`send_chat_turn_to_slack_via_merge`** ([`src/slack_mcp.py`](src/slack_mcp.py)) optionally posts each chat turn to Slack when a supported Slack tool exists in the pack.
+3. **`send_chat_turn_to_slack_via_merge`** ([`src/slack_mcp.py`](src/slack_mcp.py)) optionally posts to Slack when the user opted in with a trigger phrase (see [`src/slack_opt_in.py`](src/slack_opt_in.py)) and a supported Slack message tool exists in the pack. By default the app forwards the user’s message text (triggers stripped); for phrases like “post that message to Slack,” it forwards the previous assistant reply.
 
 Entry point: [`app.py`](app.py). Merge, LLM, and optional Slack settings are read from **Streamlit secrets** (and can also be provided via environment variables).
 
@@ -73,6 +73,7 @@ Entry point: [`app.py`](app.py). Merge, LLM, and optional Slack settings are rea
 | [`src/agent/loop.py`](src/agent/loop.py) | Standup chat agent with tool calling (LiteLLM) |
 | [`src/llm/chat.py`](src/llm/chat.py) | Thin `litellm.acompletion` wrapper |
 | [`src/slack_mcp.py`](src/slack_mcp.py) | Optional Slack forwarding via Merge tools |
+| [`src/slack_opt_in.py`](src/slack_opt_in.py) | Trigger phrases for when to forward Q/A to Slack |
 | [`src/ui/theme.py`](src/ui/theme.py) | Streamlit theme helpers |
 | [`requirements.txt`](requirements.txt) | Runtime dependencies |
 | [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) | Template for local secrets |
@@ -84,7 +85,7 @@ Requirements: **Python 3.11+** recommended.
 1. Merge Agent Handler account and **Production** or **Test** access key from [ah.merge.dev](https://ah.merge.dev/settings/api-keys).
 2. A **Tool Pack** with the connectors/tools you want the assistant to use.
 3. A **Registered User** linked to that tool pack, with connectors authenticated via Merge **Link**.
-4. LLM access for your chosen model (for example `OPENAI_API_KEY` for OpenAI, or a local OpenAI-compatible endpoint for Ollama).
+4. LLM access for your chosen model: `ANTHROPIC_API_KEY` for Claude (`anthropic/...` model ids), `OPENAI_API_KEY` for OpenAI, or a local OpenAI-compatible endpoint for Ollama.
 
 ## Best practices and suggestions
 
@@ -107,12 +108,19 @@ Copy [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) to `.s
 | `MERGE_TOOL_PACK_ID` | Tool pack UUID |
 | `MERGE_REGISTERED_USER_ID` | Registered user UUID |
 | `MERGE_API_HOST` | Optional. Default `https://ah-api.merge.dev` |
-| `LLM_MODEL` | LiteLLM model id, e.g. `gpt-4o-mini`, `openai/gpt-4o-mini`, `ollama/llama3.2` |
+| `LLM_MODEL` | LiteLLM model id, e.g. `anthropic/claude-sonnet-4-6`, `gpt-4o-mini`, `ollama/llama3.2` |
 | `LLM_API_BASE` | Optional custom OpenAI-compatible base URL |
-| `OPENAI_API_KEY` | Optional provider key for OpenAI/OpenAI-compatible models |
+| `ANTHROPIC_API_KEY` | Required for Claude when `LLM_MODEL` uses the `anthropic/` prefix (copied into the process environment at startup) |
+| `OPENAI_API_KEY` | Required for OpenAI (or OpenAI-compatible) models when using OpenAI model ids |
+| `SLACK_FORWARD_TRIGGERS` | Optional. Comma/newline-separated string, or a TOML string array of opt-in phrases; when unset or empty, defaults apply (including `post this to slack`, `send this to slack`, `post to slack`, …) |
 | `SLACK_WORKSPACE` | Optional Slack workspace/team context |
-| `SLACK_CHANNEL` | Optional Slack channel id/name for forwarding assistant replies |
+| `SLACK_CHANNEL` | Optional Slack channel id/name for forwarded Slack messages |
 | `SLACK_APP_NAME` | Optional message label (default `Unified standup assistant`) |
+| `DEFAULT_TRELLO_BOARD_ID` | Optional. Trello short id or full board URL (`…/b/BOARD_ID/…`); default board when the user does not name another |
+| `DEFAULT_GITHUB_REPO` | Optional. Short repo name or `owner/repo`. If unset, defaults to `unified-ticketing-agent` |
+| `DEFAULT_GITHUB_OWNER` | Optional. GitHub user/org for `owner` + `repo` tools. If unset, the app tries `git remote get-url origin` when the clone’s repo name matches `DEFAULT_GITHUB_REPO` |
+
+If GitHub tools report the repository was not found, set `DEFAULT_GITHUB_REPO` to the full `owner/repo` string, or set `DEFAULT_GITHUB_OWNER`. Streamlit Cloud and other deploys without a `.git` folder cannot infer the owner from git.
 
 Never commit real secrets. Use `.gitignore`d files only.
 
